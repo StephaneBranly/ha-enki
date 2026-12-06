@@ -16,6 +16,7 @@ from homeassistant.components.climate import (
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from custom_components.enki.const import (
@@ -39,6 +40,10 @@ from .heating import (
     SETPOINT_CAPABILITY,
     is_heater,
 )
+
+# Enki reports a command's effect (setpoint, running state) after a few seconds:
+# read the radiator again shortly after each command instead of waiting for the poll.
+REFRESH_DELAYS = (15, 45)
 
 PRESET_MANUAL = "manual"
 PRESET_SCHEDULE = "schedule"
@@ -117,6 +122,14 @@ class EnkiClimate(EnkiBaseEntity, ClimateEntity):
                 self._attr_preset_modes = list(self._policy_presets)
         self._attr_supported_features = features
 
+    def _refresh_soon(self) -> None:
+        """Re-read the radiator shortly after a command."""
+        for delay in REFRESH_DELAYS:
+            self.async_on_remove(async_call_later(self.hass, delay, self._delayed_refresh))
+
+    async def _delayed_refresh(self, _now: Any) -> None:
+        await self.coordinator.async_request_refresh()
+
     def _value(self, capability) -> Any:
         return self.coordinator.get_device_capability_parameter(capability)
 
@@ -177,6 +190,7 @@ class EnkiClimate(EnkiBaseEntity, ClimateEntity):
             updates[HEATING_POLICY_KEY] = POLICY_MANUAL
             updates[HEATING_POLICY_VALUE_KEY] = temperature
         self.coordinator.update_data(updates)
+        self._refresh_soon()
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         if self._supports_pilot_wire:
@@ -186,6 +200,7 @@ class EnkiClimate(EnkiBaseEntity, ClimateEntity):
         temperature = self.native_target_temperature if policy == POLICY_MANUAL else None
         await self.coordinator.api.set_heating_policy(self.device, policy, temperature)
         self.coordinator.update_data({HEATING_POLICY_KEY: policy})
+        self._refresh_soon()
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if self._supports_pilot_wire:
@@ -204,6 +219,7 @@ class EnkiClimate(EnkiBaseEntity, ClimateEntity):
         self.coordinator.update_data(
             {ENKI_CHECK_PILOT_WIRE_STATE.name: {"lastReportedValue": mode}}
         )
+        self._refresh_soon()
 
 
 def _float(value: Any) -> float | None:

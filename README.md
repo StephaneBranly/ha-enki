@@ -117,9 +117,9 @@ Control lights, fans, switches, covers, sensors, security devices, scenarios, an
     </td>
 <td align="center" width="25%"><a href="https://raw.githubusercontent.com/StephaneBranly/ha-enki/refs/heads/main/doc/devices/67a4b12bae1eca4709a45680.json" target="_blank">
     <img src='https://raw.githubusercontent.com/StephaneBranly/ha-enki/refs/heads/main/doc/devices/67a4b12bae1eca4709a45680.jpg' width='120' height='120'><br>
-    <b>Radiator</b><br>
+    <b>Intuis connected radiator</b><br>
     Noirot<br>
-    ❌ Not tested</a>
+    ✅ Tested</a>
     </td>
 </tr>
 </table><!-- end -->
