@@ -5,6 +5,7 @@ from __future__ import annotations
 import aiohttp
 import asyncio
 import json
+from datetime import datetime
 from typing import Any
 import time
 
@@ -19,6 +20,26 @@ from .const import (
     ENKI_OIDC_URL,
     ENKI_URL,
     ENKI_REFERENTIEL_API_KEY,
+    ENKI_CREATE_COMMAND_OVERRIDE,
+    ENKI_GET_CURRENT_HEATING_POLICY,
+    ENKI_GET_HEATING_POLICIES,
+    ENKI_GET_SCHEDULE,
+    ENKI_SET_HEATING_POLICY,
+    HEATING_POLICIES_KEY,
+    HEATING_POLICY_KEY,
+    HEATING_POLICY_VALUE_KEY,
+)
+from .heating import (
+    DEFAULT_DEROGATION,
+    POLICY_INDIVIDUAL_SCHEDULE,
+    POLICY_MANUAL,
+    SCHEDULE_POLICIES,
+    SETPOINT_CAPABILITY,
+    enabled_policies,
+    is_heater,
+    next_slot_start,
+    timeslot_starts,
+    utc_iso,
 )
 
 proxy = None
@@ -189,7 +210,97 @@ class API:
                     LOGGER.error("Error refreshing device %s for capability %s: %s", device, enki_capability.name, repr(err))
                     continue
 
+        if is_heater(capabilities):
+            await self._refresh_heating_policy(device)
+
         return device
+
+    async def _refresh_heating_policy(self, device: dict[str, Any]) -> None:
+        """Read the radiator's active policy (and, once, the policies it offers)."""
+        home_id, node_id = device.get("homeId"), device.get("nodeId")
+        try:
+            if HEATING_POLICIES_KEY not in device:
+                policies = await self.query_endpoint(home_id, node_id, ENKI_GET_HEATING_POLICIES)
+                device[HEATING_POLICIES_KEY] = enabled_policies(policies)
+            current = await self.query_endpoint(home_id, node_id, ENKI_GET_CURRENT_HEATING_POLICY)
+            current = current if isinstance(current, dict) else {}
+            device[HEATING_POLICY_KEY] = current.get("type")
+            # A MANUAL policy carries its setpoint: radiators that advertise no
+            # check_thermostat_target_temperature still get a target this way.
+            device[HEATING_POLICY_VALUE_KEY] = (current.get("state") or {}).get("value")
+        except Exception as err:  # noqa: BLE001 - a radiator without policies keeps working
+            LOGGER.debug("No heating policy for %s: %s", node_id, repr(err))
+            device.setdefault(HEATING_POLICIES_KEY, {})
+            device[HEATING_POLICY_KEY] = None
+
+    async def set_heating_policy(
+        self, device: dict[str, Any], policy: str, temperature: float | None = None
+    ) -> None:
+        """Switch a radiator's policy; MANUAL may carry its setpoint.
+
+        INDIVIDUAL_SCHEDULE is refused (400) without the schedule it follows:
+        its id goes in `value`.
+        """
+        value: Any = temperature
+        if policy == POLICY_INDIVIDUAL_SCHEDULE:
+            value = (device.get(HEATING_POLICIES_KEY) or {}).get(policy, {}).get("scheduleId")
+        await self.query_endpoint(
+            device.get("homeId"),
+            device.get("nodeId"),
+            ENKI_SET_HEATING_POLICY,
+            {
+                "type": policy,
+                "capabilityId": SETPOINT_CAPABILITY if temperature is not None else None,
+                "value": value,
+            },
+        )
+
+    async def set_thermostat_target_temperature(
+        self, device: dict[str, Any], temperature: float, now: datetime
+    ) -> None:
+        """Set a radiator setpoint the way the Enki app does.
+
+        On a schedule: a DEROGATION until the schedule's next slot (24 h when the
+        timeslots cannot be read), after which the schedule resumes. Otherwise a
+        MANUAL policy carrying the value: a derogation on a MANUAL radiator is
+        accepted and ignored (seen on a Noirot).
+        """
+        policy = device.get(HEATING_POLICY_KEY)
+        if policy not in SCHEDULE_POLICIES and device.get(HEATING_POLICIES_KEY):
+            await self.set_heating_policy(device, POLICY_MANUAL, temperature)
+            return
+        end = await self._derogation_end(device, policy, now)
+        await self.query_endpoint(
+            device.get("homeId"),
+            None,
+            ENKI_CREATE_COMMAND_OVERRIDE,
+            {
+                "homeId": device.get("homeId"),
+                "nodeId": device.get("nodeId"),
+                "type": "DEROGATION",
+                "capabilityId": SETPOINT_CAPABILITY,
+                "value": temperature,
+                "endTime": utc_iso(end),
+            },
+        )
+
+    async def _derogation_end(
+        self, device: dict[str, Any], policy: str | None, now: datetime
+    ) -> datetime:
+        """Start of the running schedule's next slot, or now + 24 h."""
+        schedule_id = (
+            (device.get(HEATING_POLICIES_KEY) or {}).get(POLICY_INDIVIDUAL_SCHEDULE, {}).get("scheduleId")
+            if policy == POLICY_INDIVIDUAL_SCHEDULE
+            else None
+        )
+        if schedule_id:
+            try:
+                schedule = await self.query_endpoint(device.get("homeId"), schedule_id, ENKI_GET_SCHEDULE)
+                if end := next_slot_start(timeslot_starts(schedule), now):
+                    return end
+            except Exception as err:  # noqa: BLE001 - fall back to a fixed derogation
+                LOGGER.debug("Schedule %s unreadable: %s", schedule_id, repr(err))
+        return now + DEFAULT_DEROGATION
 
     async def get_node(self, home_id, node_id):
         """Get details on a node."""

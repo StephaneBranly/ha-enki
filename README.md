@@ -180,6 +180,15 @@ Different device capabilities are curently being integrated to this custom compo
 |check_water_sensor_state|![100%](https://progress-bar.xyz/100)|
 |ENKI_GET_ALARM_STATUS|![100%](https://progress-bar.xyz/100)|
 |currentMode|![100%](https://progress-bar.xyz/100)|
+|check_thermostat_target_temperature|![100%](https://progress-bar.xyz/100)|
+|check_thermostat_running_state|![100%](https://progress-bar.xyz/100)|
+|check_pilot_wire_state|![100%](https://progress-bar.xyz/100)|
+|switch_pilot_wire_mode|![100%](https://progress-bar.xyz/100)|
+|ENKI_GET_HEATING_POLICIES|![100%](https://progress-bar.xyz/100)|
+|ENKI_SET_HEATING_POLICY|![100%](https://progress-bar.xyz/100)|
+|ENKI_GET_CURRENT_HEATING_POLICY|![100%](https://progress-bar.xyz/100)|
+|ENKI_CREATE_COMMAND_OVERRIDE|![100%](https://progress-bar.xyz/100)|
+|ENKI_GET_SCHEDULE|![100%](https://progress-bar.xyz/100)|
 <!-- end -->
 
 </details>

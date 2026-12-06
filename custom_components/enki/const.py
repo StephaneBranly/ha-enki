@@ -248,3 +248,61 @@ class ENKI_ALARM_CHANGE_ENDPOINT(ENKI_ALARM_ENDPOINT):
 class ENKI_CHANGE_ALARM_HOME(ENKI_CAPABILITY, ENKI_ALARM_CHANGE_ENDPOINT):
     method = 'PATCH'
     name = 'currentMode'
+
+### HEATING (radiators, pilot wire)
+
+class ENKI_THERMOSTAT_ENDPOINT(ENKI_ENDPOINT):
+    path = "/api-enki-thermostat-prod/v1/heating/<node_id>/<capability>"
+    x_api_key = "2t3Qtt6jSI98PQc89kIlvDo7maleKL8l"
+
+class ENKI_CHECK_THERMOSTAT_TARGET_TEMPERATURE(ENKI_CAPABILITY, ENKI_THERMOSTAT_ENDPOINT):
+    name = 'check_thermostat_target_temperature'
+
+class ENKI_CHECK_THERMOSTAT_RUNNING_STATE(ENKI_CAPABILITY, ENKI_THERMOSTAT_ENDPOINT):
+    name = 'check_thermostat_running_state'
+
+class ENKI_CHECK_PILOT_WIRE_STATE(ENKI_CAPABILITY, ENKI_THERMOSTAT_ENDPOINT):
+    name = 'check_pilot_wire_state'
+
+class ENKI_SWITCH_PILOT_WIRE_MODE(ENKI_CAPABILITY, ENKI_THERMOSTAT_ENDPOINT):
+    name = 'switch_pilot_wire_mode'
+
+# A radiator runs one heating-controller "policy": MANUAL, FROST_PROTECTION,
+# INDIVIDUAL_SCHEDULE or COLLECTIVE_SCHEDULE. These have no capability name, so
+# refresh_node reads them explicitly for heaters.
+class ENKI_HEATING_POLICIES_ENDPOINT(ENKI_ENDPOINT):
+    path = "/api-enki-heating-controller-prod/v1/nodes/<node_id>/policies"
+    x_api_key = "S7oIs0Jxp53KSgZS9rhiJWWj38FJo9hq"
+
+class ENKI_GET_HEATING_POLICIES(ENKI_CAPABILITY, ENKI_HEATING_POLICIES_ENDPOINT):
+    _ = None
+
+class ENKI_SET_HEATING_POLICY(ENKI_CAPABILITY, ENKI_HEATING_POLICIES_ENDPOINT):
+    method = 'POST'
+
+class ENKI_CURRENT_HEATING_POLICY_ENDPOINT(ENKI_HEATING_POLICIES_ENDPOINT):
+    path = "/api-enki-heating-controller-prod/v1/nodes/<node_id>/policies/current"
+
+class ENKI_GET_CURRENT_HEATING_POLICY(ENKI_CAPABILITY, ENKI_CURRENT_HEATING_POLICY_ENDPOINT):
+    _ = None
+
+# Setpoint while a schedule runs: a timed DEROGATION, after which the schedule
+# resumes. On a MANUAL radiator a derogation is accepted and ignored.
+class ENKI_COMMAND_OVERRIDE_ENDPOINT(ENKI_ENDPOINT):
+    path = "/api-enki-command-override-prod/v1/override-commands"
+    x_api_key = "1E4MjXFFSuKKULDytsNnGC3bKX4RV3Wc"
+
+class ENKI_CREATE_COMMAND_OVERRIDE(ENKI_CAPABILITY, ENKI_COMMAND_OVERRIDE_ENDPOINT):
+    method = 'POST'
+
+# Weekly timeslots of an individual schedule (policies[].configuration.scheduleId).
+class ENKI_SCHEDULE_ENDPOINT(ENKI_ENDPOINT):
+    path = "/api-enki-schedule-prod/v1/schedules/<node_id>"
+    x_api_key = "idY3dRVvCmzdDfWf5L9hX8BLX0Y7c5mu"
+
+class ENKI_GET_SCHEDULE(ENKI_CAPABILITY, ENKI_SCHEDULE_ENDPOINT):
+    _ = None
+
+HEATING_POLICY_KEY = "heating_policy"
+HEATING_POLICIES_KEY = "heating_policies"
+HEATING_POLICY_VALUE_KEY = "heating_policy_value"
