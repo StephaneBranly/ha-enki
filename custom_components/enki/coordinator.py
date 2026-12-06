@@ -21,7 +21,7 @@ class EnkiCoordinator(DataUpdateCoordinator):
         api: API = None,
         device: dict[str, Any] = None,
         interval: int = None,
-        interval_overrides: int = None,
+        interval_overrides: dict[str, int] | None = None,
         interval_store: Store = None,
     ) -> None:
         """Initialize a coordinator dedicated to one device."""
@@ -29,7 +29,9 @@ class EnkiCoordinator(DataUpdateCoordinator):
         self.node_id = str(device["nodeId"]) if device else None
         self.api = api
         self.poll_interval = interval
-        self._device_interval_overrides = interval_overrides
+        self._device_interval_overrides = (
+            interval_overrides if interval_overrides is not None else {}
+        )
         self._device_interval_store = interval_store
         self._device_refresh_unsub = None
 
@@ -55,7 +57,8 @@ class EnkiCoordinator(DataUpdateCoordinator):
         """Update the refresh interval for a specific device and reschedule it."""
         interval = max(10, int(seconds))
         self.device["update_interval"] = interval
-        self._device_interval_overrides = interval
+        # Shared by every device of the entry: only this device's entry changes.
+        self._device_interval_overrides[self.node_id] = interval
         self.poll_interval = interval
         self._reschedule_device_update(interval)
         self.hass.async_create_task(self._async_save_device_update_intervals())
