@@ -81,6 +81,7 @@ class EnkiClimate(EnkiBaseEntity, ClimateEntity):
     """
 
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_translation_key = "thermostat"
     _attr_hvac_modes = [HVACMode.HEAT]
 
     def __init__(self, coordinator: EnkiCoordinator, device: dict[str, Any]) -> None:
