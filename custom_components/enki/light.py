@@ -176,6 +176,13 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
         for endpoint_id in self._light_endpoint_ids():
             self.coordinator.update_endpoint_power( endpoint_id, power)
 
+    def update_light_state(self, changes: dict[str, Any], power: str) -> None:
+        """Update cached light state after a successful write."""
+        self.coordinator.update_data(
+            {ENKI_CHECK_LIGHT_STATE.name: {"lastReportedValue": changes}}
+        )
+        self.update_data_power_light_endpoints(power)
+
     async def _mixed_endpoint_workaround(self) -> None:
         """Send OFF first when needed to force a fresh ON transition for all lights."""
         if self._light_endpoints_have_mixed_power():
@@ -184,7 +191,8 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
                 self._device["nodeId"],
                 ENKI_CHANGE_LIGHT_STATE,
                 {"power": "OFF"},
-                ENKI_CHECK_LIGHT_STATE
+                ENKI_CHECK_LIGHT_STATE,
+                on_success=lambda: self.update_light_state({"power": "OFF"}, "OFF"),
             )
 
     def extract_light_state(self):
@@ -225,9 +233,14 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
             changes["saturation"] = saturation_value
             self._attr_color_mode = ColorMode.HS
 
-        self.update_data_power_light_endpoints("ON")
-        await self.coordinator.api.query_endpoint(self._device["homeId"], self._device["nodeId"], ENKI_CHANGE_LIGHT_STATE, changes, ENKI_CHECK_LIGHT_STATE)
-        self.coordinator.update_data({ENKI_CHECK_LIGHT_STATE.name: {"lastReportedValue": changes}})
+        await self.coordinator.api.query_endpoint(
+            self._device["homeId"],
+            self._device["nodeId"],
+            ENKI_CHANGE_LIGHT_STATE,
+            changes,
+            ENKI_CHECK_LIGHT_STATE,
+            on_success=lambda: self.update_light_state(changes, "ON"),
+        )
         
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the entity off."""
@@ -235,9 +248,14 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
         # Until the API supports per-endpoint control without side-effects, use change_light_state
         # for all light entities regardless of whether they have an endpoint_id. This will turn off
         # all the lights but at least will not turn off the fan or other non-light endpoints.
-        await self.coordinator.api.query_endpoint(self._device["homeId"], self._device["nodeId"], ENKI_CHANGE_LIGHT_STATE, {"power": "OFF"}, ENKI_CHECK_LIGHT_STATE)
-        self.coordinator.update_data({ENKI_CHECK_LIGHT_STATE.name: {"lastReportedValue": {"power": "OFF"}}})
-        self.update_data_power_light_endpoints("OFF")
+        await self.coordinator.api.query_endpoint(
+            self._device["homeId"],
+            self._device["nodeId"],
+            ENKI_CHANGE_LIGHT_STATE,
+            {"power": "OFF"},
+            ENKI_CHECK_LIGHT_STATE,
+            on_success=lambda: self.update_light_state({"power": "OFF"}, "OFF"),
+        )
 
     @property
     def brightness(self) -> Optional[int]:

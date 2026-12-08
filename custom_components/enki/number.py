@@ -77,8 +77,16 @@ class EnkiNumber(EnkiBaseEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
-        await self.coordinator.api.query_endpoint(self.device["homeId"], self.node_id, self._attr_switch_capability, { "value": str(int(value)) })
-        self.coordinator.update_data({self._attr_check_capability.name: {"lastReportedValue": str(value)}})
+        reported_value = str(int(value))
+        await self.coordinator.api.query_endpoint(
+            self.device["homeId"],
+            self.node_id,
+            self._attr_switch_capability,
+            {"value": reported_value},
+            on_success=lambda: self.coordinator.update_data(
+                {self._attr_check_capability.name: {"lastReportedValue": reported_value}}
+            ),
+        )
 
 
 class EnkiDeviceUpdateIntervalNumber(EnkiBaseEntity, NumberEntity):

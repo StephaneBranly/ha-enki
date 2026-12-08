@@ -76,6 +76,9 @@ class EnkiAlarmControlPanel(
                 self.device["nodeId"],
                 ENKI_CHANGE_ALARM_HOME,
                 {"currentMode": "DISABLED"},
+                on_success=lambda: self.coordinator.update_data(
+                    {ENKI_GET_ALARM_STATUS.name: {"currentMode": "DISABLED"}}
+                ),
             )
 
     async def async_alarm_arm_home(self, code=None) -> None:
@@ -86,6 +89,9 @@ class EnkiAlarmControlPanel(
                         self.device["nodeId"],
                         ENKI_CHANGE_ALARM_HOME,
                         {"currentMode": "PARTIAL"},
+                        on_success=lambda: self.coordinator.update_data(
+                            {ENKI_GET_ALARM_STATUS.name: {"currentMode": "PENDING_PARTIAL"}}
+                        ),
                     )
 
     async def async_alarm_arm_away(self, code=None) -> None:
@@ -96,6 +102,9 @@ class EnkiAlarmControlPanel(
             self.device["nodeId"],
             ENKI_CHANGE_ALARM_HOME,
             {"currentMode": "FULL"},
+            on_success=lambda: self.coordinator.update_data(
+                {ENKI_GET_ALARM_STATUS.name: {"currentMode": "PENDING_FULL"}}
+            ),
         )
 
 

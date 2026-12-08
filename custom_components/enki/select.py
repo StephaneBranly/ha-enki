@@ -68,9 +68,13 @@ class EnkiRollerShutterModeSelect(EnkiBaseEntity, SelectEntity):
             self.node_id,
             ENKI_CHANGE_ROLLER_SHUTTER_MODE,
             {"value": option},
-        )
-        self.coordinator.update_data(
-            {ENKI_CHECK_ROLLER_SHUTTER_STATE.name: {"lastReportedValue": {"shutterModeEnum": option}}},
+            on_success=lambda: self.coordinator.update_data(
+                {
+                    ENKI_CHECK_ROLLER_SHUTTER_STATE.name: {
+                        "lastReportedValue": {"shutterModeEnum": option}
+                    }
+                }
+            ),
         )
 
 

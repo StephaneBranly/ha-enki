@@ -5,7 +5,7 @@ from __future__ import annotations
 import aiohttp
 import asyncio
 import json
-from typing import Any
+from typing import Any, Callable
 import time
 
 from .const import (
@@ -249,7 +249,15 @@ class API:
             endpoint_path = endpoint_path.replace('<node_id>', node_id)
         return f"{ENKI_URL}{endpoint_path}"
 
-    async def query_endpoint(self, home_id: str | None, node_id: str | None, capability: ENKI_CAPABILITY, data: dict | None = None, get_previous_value: ENKI_CAPABILITY | None = None):
+    async def query_endpoint(
+        self,
+        home_id: str | None,
+        node_id: str | None,
+        capability: ENKI_CAPABILITY,
+        data: dict | None = None,
+        get_previous_value: ENKI_CAPABILITY | None = None,
+        on_success: Callable[[], None] | None = None,
+    ):
         await self.check_connected()
         endpoint_url = self.get_full_endpoint(capability, home_id, node_id)
 
@@ -284,6 +292,8 @@ class API:
                             return {}
                     else:
                         response = await resp.text()
+                        if on_success is not None:
+                            on_success()
                     return response
                     
                 else:
