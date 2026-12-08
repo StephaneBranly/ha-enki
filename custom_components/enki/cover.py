@@ -113,16 +113,20 @@ class EnkiCover(EnkiBaseEntity, CoverEntity):
         )
 
     async def _set_position(self, position: int) -> None:
-        """Send a position command and optimistically update the cache."""
+        """Send a position command and update the cache on success."""
         clamped = max(0, min(100, position))
         await self.coordinator.api.query_endpoint(
             self.device["homeId"],
             self.node_id,
             ENKI_CHANGE_SHUTTER_POSITION,
             {"value": clamped},
-        )
-        self.coordinator.update_data(
-            {ENKI_CHECK_ROLLER_SHUTTER_STATE.name: {"lastReportedValue": {"shutterPosition": clamped}}},
+            on_success=lambda: self.coordinator.update_data(
+                {
+                    ENKI_CHECK_ROLLER_SHUTTER_STATE.name: {
+                        "lastReportedValue": {"shutterPosition": clamped}
+                    }
+                }
+            ),
         )
 
 

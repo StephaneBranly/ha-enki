@@ -13,7 +13,7 @@ from homeassistant.components.fan import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from custom_components.enki.const import ENKI_CHANGE_AIRFLOW_MODE, ENKI_CHANGE_FAN_ROTATION_DIRECTION, ENKI_CHANGE_FAN_SPEED, ENKI_CHECK_AIRFLOW_MODE, ENKI_CHECK_FAN_ROTATION_DIRECTION, ENKI_CHECK_FAN_SPEED, ENKI_SWITCH_ELECTRICAL_POWER
+from custom_components.enki.const import ENKI_CHANGE_AIRFLOW_MODE, ENKI_CHANGE_FAN_ROTATION_DIRECTION, ENKI_CHANGE_FAN_SPEED, ENKI_CHECK_AIRFLOW_MODE, ENKI_CHECK_ELECTRICAL_POWER, ENKI_CHECK_FAN_ROTATION_DIRECTION, ENKI_CHECK_FAN_SPEED, ENKI_SWITCH_ELECTRICAL_POWER
 
 from . import EnkiConfigEntry
 from .base import EnkiBaseEntity
@@ -102,7 +102,19 @@ class EnkiFan(EnkiBaseEntity, FanEntity):
 
         if not self._supports_speed:
             if self._supports_power:
-                await self.coordinator.api.query_endpoint(self.device["homeId"], self.node_id, ENKI_SWITCH_ELECTRICAL_POWER, { "value": 'ON' })
+                await self.coordinator.api.query_endpoint(
+                    self.device["homeId"],
+                    self.node_id,
+                    ENKI_SWITCH_ELECTRICAL_POWER,
+                    {"value": "ON"},
+                    on_success=lambda: self.coordinator.update_data(
+                        {
+                            ENKI_CHECK_ELECTRICAL_POWER.name: {
+                                "lastReportedValue": "ON"
+                            }
+                        }
+                    ),
+                )
             return
 
         target_percentage = percentage if percentage is not None else 15
@@ -112,11 +124,30 @@ class EnkiFan(EnkiBaseEntity, FanEntity):
         """Turn fan off by setting speed to 0."""
         if not self._supports_speed:
             if self._supports_power:
-                await self.coordinator.api.query_endpoint(self.device["homeId"], self.node_id, ENKI_SWITCH_ELECTRICAL_POWER, { "value": 'OFF' })
+                await self.coordinator.api.query_endpoint(
+                    self.device["homeId"],
+                    self.node_id,
+                    ENKI_SWITCH_ELECTRICAL_POWER,
+                    {"value": "OFF"},
+                    on_success=lambda: self.coordinator.update_data(
+                        {
+                            ENKI_CHECK_ELECTRICAL_POWER.name: {
+                                "lastReportedValue": "OFF"
+                            }
+                        }
+                    ),
+                )
             return
 
-        await self.coordinator.api.query_endpoint(self.device["homeId"], self.node_id, ENKI_CHANGE_FAN_SPEED, { "value": 0 })
-        self.coordinator.update_data({ENKI_CHECK_FAN_SPEED.name: { "lastReportedValue": 0}})
+        await self.coordinator.api.query_endpoint(
+            self.device["homeId"],
+            self.node_id,
+            ENKI_CHANGE_FAN_SPEED,
+            {"value": 0},
+            on_success=lambda: self.coordinator.update_data(
+                {ENKI_CHECK_FAN_SPEED.name: {"lastReportedValue": 0}}
+            ),
+        )
 
     async def async_set_percentage(self, percentage: int) -> None:
         """Set speed percentage."""
@@ -125,8 +156,15 @@ class EnkiFan(EnkiBaseEntity, FanEntity):
 
         bounded = max(0, min(100, percentage))
         speed = round((bounded / 100) * self._max_fan_speed)
-        await self.coordinator.api.query_endpoint(self.device["homeId"], self.node_id, ENKI_CHANGE_FAN_SPEED, { "value": speed })
-        self.coordinator.update_data({ENKI_CHECK_FAN_SPEED.name: { "lastReportedValue": speed}})
+        await self.coordinator.api.query_endpoint(
+            self.device["homeId"],
+            self.node_id,
+            ENKI_CHANGE_FAN_SPEED,
+            {"value": speed},
+            on_success=lambda: self.coordinator.update_data(
+                {ENKI_CHECK_FAN_SPEED.name: {"lastReportedValue": speed}}
+            ),
+        )
 
     @property
     def current_direction(self) -> str | None:
@@ -147,8 +185,15 @@ class EnkiFan(EnkiBaseEntity, FanEntity):
             return
 
         value = "CLOCKWISE" if direction == DIRECTION_FORWARD else "COUNTERCLOCKWISE"
-        await self.coordinator.api.query_endpoint(self.device["homeId"], self.node_id, ENKI_CHANGE_FAN_ROTATION_DIRECTION, { "value": value })
-        self.coordinator.update_data({ENKI_CHECK_FAN_ROTATION_DIRECTION.name: { "lastReportedValue": value}})
+        await self.coordinator.api.query_endpoint(
+            self.device["homeId"],
+            self.node_id,
+            ENKI_CHANGE_FAN_ROTATION_DIRECTION,
+            {"value": value},
+            on_success=lambda: self.coordinator.update_data(
+                {ENKI_CHECK_FAN_ROTATION_DIRECTION.name: {"lastReportedValue": value}}
+            ),
+        )
 
     @property
     def preset_mode(self) -> str | None:
@@ -169,8 +214,15 @@ class EnkiFan(EnkiBaseEntity, FanEntity):
         if preset_mode not in self._attr_preset_modes:
             raise ValueError(f"Unsupported preset mode: {preset_mode}")
 
-        await self.coordinator.api.query_endpoint(self.device["homeId"], self.node_id, ENKI_CHANGE_AIRFLOW_MODE, { "value": preset_mode })
-        self.coordinator.update_data({ENKI_CHECK_AIRFLOW_MODE.name: { "lastReportedValue": preset_mode}})
+        await self.coordinator.api.query_endpoint(
+            self.device["homeId"],
+            self.node_id,
+            ENKI_CHANGE_AIRFLOW_MODE,
+            {"value": preset_mode},
+            on_success=lambda: self.coordinator.update_data(
+                {ENKI_CHECK_AIRFLOW_MODE.name: {"lastReportedValue": preset_mode}}
+            ),
+        )
 
 
 def _capabilities_set(device: dict[str, Any]) -> set[str]:
