@@ -111,9 +111,9 @@ Control lights, fans, switches, covers, sensors, security devices, scenarios, an
     </td>
 <td align="center" width="25%"><a href="https://raw.githubusercontent.com/StephaneBranly/ha-enki/refs/heads/main/doc/devices/67a4b12bae1eca4709a45680.json" target="_blank">
     <img src='https://raw.githubusercontent.com/StephaneBranly/ha-enki/refs/heads/main/doc/devices/67a4b12bae1eca4709a45680.jpg' width='120' height='120'><br>
-    <b>Radiator</b><br>
+    <b>Intuis connected radiator</b><br>
     Noirot<br>
-    ❌ Not tested</a>
+    ✅ Tested</a>
     </td>
 <td align="center" width="25%"><a href="https://raw.githubusercontent.com/StephaneBranly/ha-enki/refs/heads/main/doc/devices/5e258991b472bf9d87b8483f.json" target="_blank">
     <img src='https://raw.githubusercontent.com/StephaneBranly/ha-enki/refs/heads/main/doc/devices/5e258991b472bf9d87b8483f.webp' width='120' height='120'><br>
@@ -180,6 +180,15 @@ Different device capabilities are curently being integrated to this custom compo
 |check_water_sensor_state|![100%](https://progress-bar.xyz/100)|
 |ENKI_GET_ALARM_STATUS|![100%](https://progress-bar.xyz/100)|
 |currentMode|![100%](https://progress-bar.xyz/100)|
+|check_thermostat_target_temperature|![100%](https://progress-bar.xyz/100)|
+|check_thermostat_running_state|![100%](https://progress-bar.xyz/100)|
+|check_pilot_wire_state|![100%](https://progress-bar.xyz/100)|
+|switch_pilot_wire_mode|![100%](https://progress-bar.xyz/100)|
+|ENKI_GET_HEATING_POLICIES|![100%](https://progress-bar.xyz/100)|
+|ENKI_SET_HEATING_POLICY|![100%](https://progress-bar.xyz/100)|
+|ENKI_GET_CURRENT_HEATING_POLICY|![100%](https://progress-bar.xyz/100)|
+|ENKI_CREATE_COMMAND_OVERRIDE|![100%](https://progress-bar.xyz/100)|
+|ENKI_GET_SCHEDULE|![100%](https://progress-bar.xyz/100)|
 <!-- end -->
 
 </details>

@@ -33,6 +33,7 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.NUMBER,
     Platform.BUTTON,
+    Platform.CLIMATE,
     Platform.COVER,
     Platform.SELECT,
     Platform.ALARM_CONTROL_PANEL,

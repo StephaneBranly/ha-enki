@@ -30,18 +30,15 @@
         }
       }
     },
-
     "error": {
       "cannot_connect": "Unable to connect to Enki services. Please check your Internet connection and try again.",
       "invalid_auth": "Authentication failed. Please verify your email address and password.",
       "unknown": "An unexpected error occurred. Check the Home Assistant logs for more details."
     },
-
     "abort": {
       "already_configured": "This Enki account is already configured."
     }
   },
-
   "options": {
     "step": {
       "init": {
@@ -49,6 +46,25 @@
         "description": "Configure how the integration communicates with Enki services.",
         "data": {
           "scan_interval": "Refresh interval (seconds)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "manual": "Manual",
+              "schedule": "Schedule",
+              "away": "Frost protection",
+              "comfort": "Comfort",
+              "comfort_1": "Comfort -1 °C",
+              "comfort_2": "Comfort -2 °C",
+              "eco": "Eco"
+            }
+          }
         }
       }
     }
