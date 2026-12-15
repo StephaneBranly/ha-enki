@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.enki.api import API
-from custom_components.enki.const import ENKI_CHECK_LIGHT_STATE
+from custom_components.enki.const import ENKI_CHECK_LIGHT_STATE, ENKI_SWITCH_ELECTRICAL_POWER
 
 
 def _session_with_response(*, status, text):
@@ -63,3 +63,26 @@ async def test_query_endpoint_decodes_json_without_relying_on_content_type():
         )
 
     assert response == {"power": "ON"}
+
+
+@pytest.mark.asyncio
+async def test_query_endpoint_sends_query_params():
+    """Query parameters are forwarded, e.g. the endpoint of a multi-endpoint device."""
+    api = API("user", "password")
+    api.check_connected = AsyncMock(return_value=True)
+    api._token_type = "Bearer"
+    api._access_token = "token"
+
+    context = _session_with_response(status=202, text="")
+    with patch("custom_components.enki.api.aiohttp.ClientSession", return_value=context):
+        await api.query_endpoint(
+            "home-id",
+            "node-id",
+            ENKI_SWITCH_ELECTRICAL_POWER,
+            {"value": "ON"},
+            params={"endpoints": 3},
+        )
+
+    session = await context.__aenter__()
+    assert session.request.call_args.kwargs["params"] == {"endpoints": 3}
+    assert session.request.call_args.kwargs["json"] == {"value": "ON"}

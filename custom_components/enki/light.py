@@ -1,5 +1,6 @@
 """Light setup for our Integration."""
 
+import asyncio
 from typing import Optional
 from typing import Any
 
@@ -11,7 +12,17 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import EnkiConfigEntry
 from .base import EnkiBaseEntity
 from .coordinator import EnkiCoordinator
-from .const import ENKI_CHANGE_LIGHT_STATE, ENKI_CHECK_ELECTRICAL_POWER, ENKI_CHECK_LIGHT_STATE
+from .const import (
+    ENKI_CHANGE_LIGHT_STATE,
+    ENKI_CHECK_ELECTRICAL_POWER,
+    ENKI_CHECK_LIGHT_STATE,
+    ENKI_SWITCH_ELECTRICAL_POWER,
+    LOGGER,
+)
+
+# Power commands are asynchronous: wait at most this long (s) for the device to report them.
+POWER_CONFIRM_TIMEOUT = 10
+POWER_CONFIRM_INTERVAL = 0.5
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -109,22 +120,27 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
         if self._attr_color_mode is None:
             self._attr_color_mode = ColorMode.UNKNOWN
 
+    def _reported_endpoint_power(self, endpoint_id: Any) -> str | None:
+        """Return the last reported power ("ON"/"OFF") of an endpoint, if known."""
+        endpoints = (self.coordinator.get_device_parameter(ENKI_CHECK_ELECTRICAL_POWER.name) or {}).get("endpoints", [])
+        if not isinstance(endpoints, list):
+            return None
+        for endpoint in endpoints:
+            if not isinstance(endpoint, dict) or endpoint.get("id") != endpoint_id:
+                continue
+            value = endpoint.get("lastReportedValue")
+            if isinstance(value, dict):
+                value = value.get("power")
+            return value if value in ("ON", "OFF") else None
+        return None
+
     @property
     def is_on(self) -> bool | None:
-        """Return if the binary sensor is on."""
+        """Return if the light is on."""
         if self._endpoint_id is not None:
-            endpoints = self.coordinator.get_device_parameter(ENKI_CHECK_ELECTRICAL_POWER.name).get('endpoints', [])
-            if isinstance(endpoints, list):
-                for ep in endpoints:
-                    if not isinstance(ep, dict):
-                        continue
-                    if ep.get("id") == self._endpoint_id:
-                        endpoint_lrv = ep.get("lastReportedValue")
-                        if isinstance(endpoint_lrv, str):
-                            return endpoint_lrv == "ON"
-                        if isinstance(endpoint_lrv, dict):
-                            power = endpoint_lrv.get("power")
-                            return power == "ON" if power is not None else None
+            power = self._reported_endpoint_power(self._endpoint_id)
+            if power is not None:
+                return power == "ON"
 
         # Fallback for devices without per-endpoint status shape.
         last_reported_values = self.extract_light_state()
@@ -140,60 +156,86 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
         """Return endpoint ids used by light entities on this device."""
         return _main_change_capability_endpoint_ids(self._device)
 
-    def _light_endpoints_have_mixed_power(self) -> bool:
-        """Return True when at least one light endpoint is ON and another is OFF."""
-        endpoint_ids = self._light_endpoint_ids()
-        if len(endpoint_ids) <= 1:
-            return False
+    def _blocked_by_override(self) -> bool:
+        """Return True when the device forces this endpoint OFF.
 
-        endpoints = self.coordinator.get_device_parameter(ENKI_CHECK_ELECTRICAL_POWER.name).get('endpoints', [])
-        if not isinstance(endpoints, list):
-            return False
-
-        power_values: set[str] = set()
-        for endpoint in endpoints:
-            if not isinstance(endpoint, dict):
+        The Enki API declares such rules per endpoint, e.g. on a ceiling fan with two
+        lights, light B is forced OFF while the fan is running. The device ignores a
+        turn on in that case, so we must not pretend it worked.
+        """
+        for endpoint in self.device.get("endpoints") or []:
+            if not isinstance(endpoint, dict) or endpoint.get("endpointId") != self._endpoint_id:
                 continue
-            endpoint_id = endpoint.get("id")
-            if endpoint_id not in endpoint_ids:
-                continue
-
-            last_reported_value = endpoint.get("lastReportedValue")
-            if isinstance(last_reported_value, str) and last_reported_value in {"ON", "OFF"}:
-                power_values.add(last_reported_value)
-            elif isinstance(last_reported_value, dict):
-                power = last_reported_value.get("power")
-                if power in {"ON", "OFF"}:
-                    power_values.add(power)
-
-            if len(power_values) > 1:
-                return True
-
+            for override in endpoint.get("overrides") or []:
+                then = override.get("then") or {}
+                conditions = override.get("when") or []
+                if then.get("capabilityId") != "switch_electrical_power" or then.get("value") != "OFF":
+                    continue
+                if conditions and all(
+                    isinstance(condition, dict)
+                    and self._reported_endpoint_power(condition.get("endpointId")) == condition.get("value")
+                    for condition in conditions
+                ):
+                    return True
         return False
 
-    def update_data_power_light_endpoints(self, power: str) -> None:
-        """Apply optimistic power to known light endpoints in coordinator cache."""
-        for endpoint_id in self._light_endpoint_ids():
-            self.coordinator.update_endpoint_power( endpoint_id, power)
-
-    def update_light_state(self, changes: dict[str, Any], power: str) -> None:
+    def update_light_state(self, changes: dict[str, Any]) -> None:
         """Update cached light state after a successful write."""
         self.coordinator.update_data(
             {ENKI_CHECK_LIGHT_STATE.name: {"lastReportedValue": changes}}
         )
-        self.update_data_power_light_endpoints(power)
 
-    async def _mixed_endpoint_workaround(self) -> None:
-        """Send OFF first when needed to force a fresh ON transition for all lights."""
-        if self._light_endpoints_have_mixed_power():
-            await self.coordinator.api.query_endpoint(
-                self._device["homeId"],
-                self._device["nodeId"],
-                ENKI_CHANGE_LIGHT_STATE,
-                {"power": "OFF"},
-                ENKI_CHECK_LIGHT_STATE,
-                on_success=lambda: self.update_light_state({"power": "OFF"}, "OFF"),
+    def _update_endpoint_power(self, power: str) -> None:
+        """Optimistically update the cache after switching this light's endpoint."""
+        self.coordinator.update_endpoint_power(self._endpoint_id, power)
+        any_on = any(
+            self._reported_endpoint_power(endpoint_id) == "ON"
+            for endpoint_id in self._light_endpoint_ids()
+        )
+        self.update_light_state({"power": "ON" if any_on else "OFF"})
+
+    async def _switch_endpoint_power(self, power: str) -> None:
+        """Switch only this light's endpoint, leaving the other endpoints untouched."""
+        await self.coordinator.api.query_endpoint(
+            self.device["homeId"],
+            self.node_id,
+            ENKI_SWITCH_ELECTRICAL_POWER,
+            {"value": power},
+            params={"endpoints": self._endpoint_id},
+            on_success=lambda: self._update_endpoint_power(power),
+        )
+
+    async def _wait_for_endpoint_power(self, power: str) -> None:
+        """Wait until the cloud reports this endpoint in the wanted power state.
+
+        Power commands are asynchronous: a brightness or colour change sent while the
+        light is still switching on is dropped by the device.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + POWER_CONFIRM_TIMEOUT
+        while True:
+            reported = await self.coordinator.api.query_endpoint(
+                self.device["homeId"], self.node_id, ENKI_CHECK_ELECTRICAL_POWER
             )
+            for endpoint in (reported or {}).get("endpoints", []):
+                if isinstance(endpoint, dict) and endpoint.get("id") == self._endpoint_id:
+                    if endpoint.get("lastReportedValue") == power:
+                        return
+            if loop.time() >= deadline:
+                LOGGER.debug("Endpoint %s did not report %s in time", self._endpoint_id, power)
+                return
+            await asyncio.sleep(POWER_CONFIRM_INTERVAL)
+
+    async def _change_light_state(self, changes: dict[str, Any]) -> None:
+        """Write brightness, colour and power. These are shared by the whole node."""
+        await self.coordinator.api.query_endpoint(
+            self.device["homeId"],
+            self.node_id,
+            ENKI_CHANGE_LIGHT_STATE,
+            changes,
+            ENKI_CHECK_LIGHT_STATE,
+            on_success=lambda: self.update_light_state(changes),
+        )
 
     def extract_light_state(self):
         state = self.coordinator.get_device_parameter(ENKI_CHECK_LIGHT_STATE.name).get("lastReportedValue", {})
@@ -202,14 +244,6 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the entity on."""
-        # TODO: switch_electrical_power turns on ALL endpoints of the device (lights, fan, etc).
-        # Until the API supports per-endpoint control without side-effects, use change_light_state
-        # for all light entities regardless of whether they have an endpoint_id. This will turn on
-        # all the lights but at least will not turn on the fan or other non-light endpoints.
-        # Additional workaround: if the light endpoints are in mixed state (one ON, another OFF),
-        # force an OFF->ON transition so turn_on is not ignored when global power is already ON.
-        await self._mixed_endpoint_workaround()
-
         changes: dict[str, Any] = {"power": "ON"}
         if "brightness" in kwargs:
             ha_value = kwargs["brightness"]
@@ -233,29 +267,33 @@ class EnkiLight(EnkiBaseEntity, LightEntity):
             changes["saturation"] = saturation_value
             self._attr_color_mode = ColorMode.HS
 
-        await self.coordinator.api.query_endpoint(
-            self._device["homeId"],
-            self._device["nodeId"],
-            ENKI_CHANGE_LIGHT_STATE,
-            changes,
-            ENKI_CHECK_LIGHT_STATE,
-            on_success=lambda: self.update_light_state(changes, "ON"),
-        )
-        
+        if self._endpoint_id is None:
+            await self._change_light_state(changes)
+            return
+
+        if self._blocked_by_override():
+            LOGGER.warning(
+                "%s cannot be turned on right now: the device keeps it off while another part of it is running (e.g. the fan)",
+                self.entity_id,
+            )
+            return
+
+        was_on = self.is_on
+        await self._switch_endpoint_power("ON")
+        # Brightness and colour are shared by all the lights of the device: they are
+        # written through the node-wide light state once this light is on. The power
+        # in that write does not touch the other lights (it is already ON).
+        if len(changes) > 1:
+            if not was_on:
+                await self._wait_for_endpoint_power("ON")
+            await self._change_light_state(changes)
+
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the entity off."""
-        # TODO: switch_electrical_power turns off ALL endpoints of the device (lights, fan, etc).
-        # Until the API supports per-endpoint control without side-effects, use change_light_state
-        # for all light entities regardless of whether they have an endpoint_id. This will turn off
-        # all the lights but at least will not turn off the fan or other non-light endpoints.
-        await self.coordinator.api.query_endpoint(
-            self._device["homeId"],
-            self._device["nodeId"],
-            ENKI_CHANGE_LIGHT_STATE,
-            {"power": "OFF"},
-            ENKI_CHECK_LIGHT_STATE,
-            on_success=lambda: self.update_light_state({"power": "OFF"}, "OFF"),
-        )
+        if self._endpoint_id is None:
+            await self._change_light_state({"power": "OFF"})
+            return
+        await self._switch_endpoint_power("OFF")
 
     @property
     def brightness(self) -> Optional[int]:
