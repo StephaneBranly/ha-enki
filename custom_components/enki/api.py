@@ -368,7 +368,13 @@ class API:
         data: dict | None = None,
         get_previous_value: ENKI_CAPABILITY | None = None,
         on_success: Callable[[], None] | None = None,
+        params: dict[str, Any] | None = None,
     ):
+        """Query a capability endpoint.
+
+        ``params`` are sent as URL query parameters. The power API uses
+        ``endpoints=<id>`` to address a single endpoint of a multi-endpoint device.
+        """
         await self.check_connected()
         endpoint_url = self.get_full_endpoint(capability, home_id, node_id)
 
@@ -389,6 +395,7 @@ class API:
              method=method,
              url=endpoint_url,
              headers=headers,
+             params=params,
              proxy=proxy,
              json=data) as resp:
                 if resp.ok:
